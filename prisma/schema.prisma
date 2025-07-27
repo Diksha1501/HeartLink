@@ -1,0 +1,254 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  DONOR
+  HOSPITAL
+  ORGANIZATION
+  PATIENT
+}
+
+enum BloodType {
+  A_POSITIVE
+  A_NEGATIVE
+  B_POSITIVE
+  B_NEGATIVE
+  AB_POSITIVE
+  AB_NEGATIVE
+  O_POSITIVE
+  O_NEGATIVE
+}
+
+enum RequestStatus {
+  PENDING
+  MATCHED
+  FULFILLED
+  CANCELLED
+}
+
+enum UrgencyLevel {
+  CRITICAL
+  URGENT
+  STANDARD
+}
+
+model User {
+  id            String    @id @default(uuid())
+  name          String
+  email         String    @unique
+  password      String
+  role          Role
+  emailVerified DateTime?
+  image         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Role-specific profiles
+  donor         Donor?
+  hospital      Hospital?
+  organization  Organization?
+  admin         Admin?
+  patient       Patient?
+
+  // Common relations
+  notifications Notification[]
+  monetaryDonations MonetaryDonation[]
+  settings      UserSettings?
+}
+
+model Admin {
+  id        String   @id @default(uuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Donor {
+  id             String          @id @default(uuid())
+  userId         String          @unique
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bloodType      BloodType
+  address        String?
+  phoneNumber    String?
+  dateOfBirth    DateTime?
+  gender         String?
+  weight         Float?
+  height         Float?
+  medicalHistory MedicalHistory?
+  donations      Donation[]
+  appointments   Appointment[]
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+}
+
+model Hospital {
+  id          String    @id @default(uuid())
+  userId      String    @unique
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  address     String
+  phoneNumber String
+  license     String
+  requests    Request[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model Organization {
+  id          String     @id @default(uuid())
+  userId      String     @unique
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  address     String
+  phoneNumber String
+  license     String
+  campaigns   Campaign[]
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+}
+
+model Patient {
+  id             String          @id @default(uuid())
+  userId         String          @unique
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bloodType      BloodType
+  rhFactor       String
+  medicalHistory MedicalHistory?
+  requests       Request[]
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+}
+
+model MedicalHistory {
+  id                 String   @id @default(uuid())
+  donorId            String?  @unique
+  donor              Donor?   @relation(fields: [donorId], references: [id], onDelete: Cascade)
+  patientId          String?  @unique
+  patient            Patient? @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  allergies          String?
+  chronicDiseases    String?
+  medications        String?
+  previousTransfusion Boolean @default(false)
+  lastDonationDate   DateTime?
+  eligibleToDonateSince DateTime?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
+
+model Donation {
+  id           String    @id @default(uuid())
+  donorId      String
+  donor        Donor     @relation(fields: [donorId], references: [id], onDelete: Cascade)
+  bloodType    BloodType
+  units        Int       @default(1)
+  donationDate DateTime
+  expiryDate   DateTime
+  status       String    @default("Available") // Available, Reserved, Used, Expired
+  inventoryId  String?
+  inventory    Inventory? @relation(fields: [inventoryId], references: [id])
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
+
+model Inventory {
+  id         String   @id @default(cuid())
+  hospitalId String
+  hospital   Hospital @relation(fields: [hospitalId], references: [id])
+  bloodType  BloodType
+  units      Int      @default(0)
+  donations  Donation[]
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([hospitalId, bloodType])
+}
+
+model Request {
+  id          String        @id @default(uuid())
+  patientId   String
+  patient     Patient       @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  hospitalId  String
+  hospital    Hospital      @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  bloodType   BloodType
+  units       Int
+  urgency     UrgencyLevel  @default(STANDARD)
+  status      RequestStatus @default(PENDING)
+  description String?
+  createdAt   DateTime      @default(now())
+  fulfilledAt DateTime?
+  updatedAt   DateTime      @updatedAt
+}
+
+model Appointment {
+  id          String    @id @default(uuid())
+  donorId     String
+  donor       Donor     @relation(fields: [donorId], references: [id], onDelete: Cascade)
+  date        DateTime
+  status      String    @default("Scheduled") // Scheduled, Completed, Cancelled
+  location    String
+  notes       String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model Campaign {
+  id             String       @id @default(uuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  description    String
+  startDate      DateTime
+  endDate        DateTime
+  location       String
+  target         Int?         // Target number of donations
+  achieved       Int          @default(0)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  message   String
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model MonetaryDonation {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  amount    Float
+  message   String?
+  donorName String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model UserSettings {
+  id                  String   @id @default(uuid())
+  userId              String   @unique
+  user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  emailNotifications  Boolean  @default(true)
+  appointmentReminders Boolean  @default(true)
+  bloodRequestAlerts  Boolean  @default(true)
+  marketingEmails     Boolean  @default(false)
+  showProfile         Boolean  @default(true)
+  showDonationHistory Boolean  @default(true)
+  showLocation        Boolean  @default(true)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+}
